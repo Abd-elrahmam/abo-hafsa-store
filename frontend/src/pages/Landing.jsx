@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import PublicNav from "../components/PublicNav";
 import TicketTag from "../components/TicketTag";
-import api from "../api/axios";
-
+import api, { getFileUrl } from "../api/axios";
+import { MessageCircle } from "lucide-react";
 
 const FLOW = ["استلام", "فحص", "قيد الإصلاح", "جاهز للاستلام"];
 
@@ -96,7 +96,7 @@ export default function Landing() {
           <h1 className="mt-6 font-display font-800 text-4xl sm:text-5xl leading-tight text-cream">
             {storeName}
             <span className="block text-teal mt-2 text-2xl sm:text-3xl font-500">
-              بيع، شراء، وصيانة موبايلاتك - وخدمات الدفع الإلكتروني في أي وقت
+              بيع، شراء، وصيانة موبايلاتك - وخدمات الدفع الإلكتروني كمان
             </span>
           </h1>
           <p className="mt-6 text-muted leading-relaxed">
@@ -131,7 +131,7 @@ export default function Landing() {
           <div className="aspect-[4/3] rounded-3xl overflow-hidden border border-panel2 bg-panel">
             {settings?.storeImage ? (
               <img
-                src={settings.storeImage}
+                src={getFileUrl(settings.storeImage)}
                 alt={storeName}
                 className="w-full h-full object-cover"
               />
@@ -146,7 +146,7 @@ export default function Landing() {
               <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-gold flex-shrink-0 bg-panel2">
                 {settings?.ownerImage && (
                   <img
-                    src={settings.ownerImage}
+                    src={getFileUrl(settings.ownerImage)}
                     alt={settings.ownerName}
                     className="w-full h-full object-cover"
                   />
@@ -161,6 +161,77 @@ export default function Landing() {
             </div>
           )}
         </motion.div>
+      </section>
+
+      {/* Track maintenance ticket - right after the hero, since this is the #1 reason customers visit */}
+      <section
+        id="track"
+        className="max-w-6xl mx-auto px-5 py-16 border-t border-panel2"
+      >
+        <h2 className="font-display font-700 text-2xl text-cream mb-2">
+          متابعة حالة الصيانة
+        </h2>
+        <p className="text-muted text-sm mb-6">
+          اكتب رقم التذكرة اللي اديناهولك (مثلاً 1001)
+        </p>
+        <form onSubmit={trackTicket} className="flex flex-wrap gap-3 max-w-md">
+          <input
+            value={ticketNumber}
+            onChange={(e) => setTicketNumber(e.target.value)}
+            placeholder="1001"
+            inputMode="numeric"
+            className="flex-1 min-w-[180px] bg-panel border border-panel2 rounded-xl px-4 py-2.5 font-mono text-cream focus:border-teal outline-none"
+          />
+          <button
+            type="submit"
+            className="bg-teal text-deep font-display font-700 px-5 py-2.5 rounded-xl hover:bg-teal/90 transition-colors"
+          >
+            استعلام
+          </button>
+        </form>
+        {ticketError && (
+          <p className="text-sm text-red-400 mt-3">{ticketError}</p>
+        )}
+        {ticketResult && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-6 bg-panel rounded-2xl p-6 border border-panel2 max-w-md"
+          >
+            <p className="font-display font-800 text-cream text-lg mb-1">
+              أهلاً {ticketResult.customerName} 👋
+            </p>
+            <p className="font-mono text-gold text-sm mb-4">
+              تذكرة رقم {ticketResult.ticketNumber}
+            </p>
+
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted">الجهاز</span>
+                <span className="text-cream">{ticketResult.deviceModel}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted">نوع العطل</span>
+                <span className="text-cream">
+                  {ticketResult.issueDescription}
+                </span>
+              </div>
+              {ticketResult.estimatedCost > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-muted">التكلفة التقريبية</span>
+                  <span className="font-mono text-gold">
+                    {ticketResult.estimatedCost} جنيه
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <p className="text-muted text-sm mt-4">
+              الحالة:{" "}
+              <TicketTag active>{statusLabel(ticketResult.status)}</TicketTag>
+            </p>
+          </motion.div>
+        )}
       </section>
 
       {/* Services */}
@@ -222,7 +293,7 @@ export default function Landing() {
                 <div className="aspect-video bg-panel2">
                   {p.imageUrl ? (
                     <img
-                      src={p.imageUrl}
+                      src={getFileUrl(p.imageUrl)}
                       alt={p.name}
                       className="w-full h-full object-cover"
                     />
@@ -254,54 +325,6 @@ export default function Landing() {
         )}
       </section>
 
-      {/* Track maintenance ticket */}
-      <section
-        id="track"
-        className="max-w-6xl mx-auto px-5 py-16 border-t border-panel2"
-      >
-        <h2 className="font-display font-700 text-2xl text-cream mb-2">
-          متابعة حالة الصيانة
-        </h2>
-        <p className="text-muted text-sm mb-6">
-          اكتب رقم التذكرة اللي اديناهولك (مثلاً AH-1001)
-        </p>
-        <form onSubmit={trackTicket} className="flex flex-wrap gap-3 max-w-md">
-          <input
-            value={ticketNumber}
-            onChange={(e) => setTicketNumber(e.target.value)}
-            placeholder="AH-1001"
-            className="flex-1 min-w-[180px] bg-panel border border-panel2 rounded-xl px-4 py-2.5 font-mono text-cream focus:border-teal outline-none"
-          />
-          <button
-            type="submit"
-            className="bg-teal text-deep font-display font-700 px-5 py-2.5 rounded-xl hover:bg-teal/90 transition-colors"
-          >
-            استعلام
-          </button>
-        </form>
-        {ticketError && (
-          <p className="text-sm text-red-400 mt-3">{ticketError}</p>
-        )}
-        {ticketResult && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mt-6 bg-panel rounded-2xl p-5 border border-panel2 max-w-md"
-          >
-            <p className="font-mono text-gold text-sm mb-2">
-              {ticketResult.ticketNumber}
-            </p>
-            <p className="text-cream font-display font-700">
-              {ticketResult.deviceModel}
-            </p>
-            <p className="text-muted text-sm mt-2">
-              الحالة:{" "}
-              <TicketTag active>{statusLabel(ticketResult.status)}</TicketTag>
-            </p>
-          </motion.div>
-        )}
-      </section>
-
       {/* Contact */}
       <section
         id="contact"
@@ -324,26 +347,32 @@ export default function Landing() {
         </div>
       </section>
 
-<footer className="text-center py-8 border-t border-panel2">
-  <p className="text-xs text-muted">
-    © {new Date().getFullYear()} {storeName}
-  </p>
+      <footer className="border-t border-panel2 py-8">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <p className="text-xs text-muted">
+            © {new Date().getFullYear()} {storeName}
+          </p>
 
-  <p className="mt-3 text-sm text-muted">
-    تم تصميم وتطوير الموقع بواسطة
-  </p>
+          <p className="text-sm text-muted">تم تصميم وتطوير الموقع بواسطة</p>
 
-  <a
-    href="https://wa.me/201021330018"
-    target="_blank"
-    rel="noopener noreferrer"
-    className="mt-2 inline-flex items-center gap-2 text-primary hover:text-orange-600 transition-colors"
-    style={{ fontFamily: "'Aref Ruqaa', serif" }}
-  >
-  
-    <span className="text-3xl">عبدالرحمن فضل</span>
-  </a>
-</footer>
+          <h3
+            className="text-2xl text-primary"
+            style={{ fontFamily: "'Aref Ruqaa', serif" }}
+          >
+            عبدالرحمن فضل
+          </h3>
+
+          <a
+            href="https://wa.me/201021330018"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-2 text-green-500 hover:text-green-600 transition"
+          >
+            <MessageCircle size={22} />
+            <span>تواصل عبر واتساب</span>
+          </a>
+        </div>
+      </footer>
     </div>
   );
 }

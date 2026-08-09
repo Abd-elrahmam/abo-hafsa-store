@@ -77,4 +77,30 @@ router.get('/me', protect, async (req, res) => {
   res.json({ user: req.user });
 });
 
+// PUT /api/auth/change-password - lets a logged-in user change their own password
+router.put('/change-password', protect, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: 'لازم تكتب الباسورد الحالي والباسورد الجديد' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ message: 'الباسورد الجديد لازم يكون 6 حروف/أرقام على الأقل' });
+    }
+
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'المستخدم مش موجود' });
+
+    const isMatch = await user.comparePassword(currentPassword);
+    if (!isMatch) return res.status(401).json({ message: 'الباسورد الحالي غلط' });
+
+    user.password = newPassword; // pre-save hook hashes it automatically
+    await user.save();
+
+    res.json({ message: 'اتغيّر الباسورد بنجاح' });
+  } catch (err) {
+    res.status(500).json({ message: 'حصل خطأ في السيرفر', error: err.message });
+  }
+});
+
 module.exports = router;

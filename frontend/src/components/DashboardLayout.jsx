@@ -1,5 +1,6 @@
 import { Link, NavLink, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useStore } from '../context/StoreContext';
 import ThemeToggle from './ThemeToggle';
 
 const LINKS = [
@@ -12,6 +13,7 @@ const LINKS = [
 
 export default function DashboardLayout() {
   const { user, logout } = useAuth();
+  const { storeName } = useStore();
 
   if (!user) return <Navigate to="/login" replace />;
 
@@ -20,7 +22,7 @@ export default function DashboardLayout() {
       <aside className="sm:w-56 bg-panel border-b sm:border-b-0 sm:border-l border-panel2 p-5 flex sm:flex-col justify-between">
         <div>
           <div className="flex items-center justify-between mb-4">
-            <h2 className="font-display font-800 text-cream">أبو حفصة ستور</h2>
+            <h2 className="font-display font-800 text-cream">{storeName}</h2>
             <ThemeToggle />
           </div>
           <Link

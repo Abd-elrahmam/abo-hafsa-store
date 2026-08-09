@@ -13,6 +13,11 @@ const TYPE_LABELS = {
   transfer: 'تحويل',
 };
 
+const MONTH_NAMES = [
+  'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+  'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
+];
+
 const EMPTY_ACCOUNT = { service: 'vodafone_cash', label: '', identifier: '' };
 const EMPTY_TX = { account: '', transactionType: 'deposit', amount: '', commission: '', customerPhone: '' };
 
@@ -23,6 +28,7 @@ export default function Cash() {
   const [accountForm, setAccountForm] = useState(EMPTY_ACCOUNT);
   const [txForm, setTxForm] = useState(EMPTY_TX);
   const [showAccountForm, setShowAccountForm] = useState(false);
+  const [expandedAccountId, setExpandedAccountId] = useState(null);
 
   const load = () => {
     api.get('/cash-accounts').then((res) => setAccounts(res.data)).catch((err) => console.error(err));
@@ -67,10 +73,16 @@ export default function Cash() {
   };
 
   const summaryForAccount = (accountId) => summary.find((s) => s.account?._id === accountId);
+  const transactionsForAccount = (accountId) =>
+    transactions.filter((t) => t.account?._id === accountId);
+
+  const now = new Date();
+  const currentMonthLabel = `${MONTH_NAMES[now.getMonth()]} ${now.getFullYear()}`;
 
   return (
     <div>
-      <h1 className="font-display font-800 text-2xl text-cream mb-6">فودافون كاش / انستا باي</h1>
+      <h1 className="font-display font-800 text-2xl text-cream mb-1">فودافون كاش / انستا باي</h1>
+      <p className="text-muted text-sm mb-6">الأرقام تحت بتوضح إجمالي شهر {currentMonthLabel} لكل خط لوحده</p>
 
       {/* Accounts / lines */}
       <div className="flex items-center justify-between mb-4">
@@ -116,32 +128,80 @@ export default function Cash() {
       {accounts.length === 0 ? (
         <p className="text-muted text-sm mb-8">مفيش خطوط أو حسابات لسه - ضيف واحد عشان تقدر تسجل عمليات.</p>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-10">
+        <div className="space-y-4 mb-10">
           {accounts.map((acc) => {
             const s = summaryForAccount(acc._id);
+            const accTx = transactionsForAccount(acc._id);
+            const isExpanded = expandedAccountId === acc._id;
             return (
-              <div key={acc._id} className="bg-panel border border-panel2 rounded-2xl p-5">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="font-mono text-xs text-teal">{SERVICE_LABELS[acc.service]}</span>
-                    <h3 className="font-display font-700 text-cream mt-1">{acc.label}</h3>
-                    {acc.identifier && <p className="text-xs text-muted mt-0.5">{acc.identifier}</p>}
+              <div key={acc._id} className="bg-panel border border-panel2 rounded-2xl overflow-hidden">
+                <div className="p-5">
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <span className="font-mono text-xs text-teal">{SERVICE_LABELS[acc.service]}</span>
+                      <h3 className="font-display font-700 text-cream mt-1">{acc.label}</h3>
+                      {acc.identifier && <p className="text-xs text-muted mt-0.5">{acc.identifier}</p>}
+                    </div>
+                    <button onClick={() => removeAccount(acc._id)} className="text-xs text-red-400">مسح</button>
                   </div>
-                  <button onClick={() => removeAccount(acc._id)} className="text-xs text-red-400">مسح</button>
-                </div>
-                <div className="mt-4 flex items-center justify-between">
-                  <div>
-                    <p className="text-xs text-muted">النهاردة</p>
-                    <p className="font-mono text-gold">{s?.totalAmount || 0} جنيه</p>
-                    <p className="text-xs text-muted">عمولة: {s?.totalCommission || 0} ({s?.count || 0} عملية)</p>
+                  <div className="mt-4 flex items-center justify-between flex-wrap gap-3">
+                    <div>
+                      <p className="text-xs text-muted">إجمالي شهر {currentMonthLabel}</p>
+                      <p className="font-mono text-gold">{s?.totalAmount || 0} جنيه</p>
+                      <p className="text-xs text-muted">عمولة: {s?.totalCommission || 0} جنيه ({s?.count || 0} عملية)</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => setExpandedAccountId(isExpanded ? null : acc._id)}
+                        className="text-xs bg-panel2/50 text-cream border border-panel2 rounded-lg px-3 py-1.5 hover:border-teal transition-colors"
+                      >
+                        {isExpanded ? 'اخفاء السجل' : `سجل العمليات (${accTx.length})`}
+                      </button>
+                      <button
+                        onClick={() => setTxForm({ ...EMPTY_TX, account: acc._id })}
+                        className="text-xs bg-teal/10 text-teal border border-teal/30 rounded-lg px-3 py-1.5 hover:bg-teal/20 transition-colors"
+                      >
+                        تسجيل عملية
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => setTxForm({ ...EMPTY_TX, account: acc._id })}
-                    className="text-xs bg-teal/10 text-teal border border-teal/30 rounded-lg px-3 py-1.5 hover:bg-teal/20 transition-colors"
-                  >
-                    تسجيل عملية
-                  </button>
                 </div>
+
+                {/* Each line's own separate history - not mixed with other lines */}
+                {isExpanded && (
+                  <div className="border-t border-panel2 bg-deep/30 p-5">
+                    {accTx.length === 0 ? (
+                      <p className="text-muted text-sm">مفيش عمليات مسجلة على الخط ده لسه.</p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="text-muted text-right border-b border-panel2">
+                              <th className="py-2">النوع</th>
+                              <th>المبلغ</th>
+                              <th>العمولة</th>
+                              <th>الوقت</th>
+                              <th></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {accTx.map((t) => (
+                              <tr key={t._id} className="border-b border-panel2/50">
+                                <td className="py-3 text-cream">{TYPE_LABELS[t.transactionType]}</td>
+                                <td className="font-mono text-gold">{t.amount}</td>
+                                <td className="font-mono text-teal">{t.commission}</td>
+                                <td className="text-muted text-xs">{new Date(t.createdAt).toLocaleString('ar-EG')}</td>
+                                <td className="text-left">
+                                  <button onClick={() => removeTx(t._id)} className="text-xs text-red-400">مسح</button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -150,7 +210,7 @@ export default function Cash() {
 
       {/* Transaction form */}
       <h2 className="font-display font-700 text-lg text-cream mb-4">تسجيل عملية جديدة</h2>
-      <form onSubmit={submitTx} className="bg-panel border border-panel2 rounded-2xl p-6 mb-8 grid sm:grid-cols-3 gap-4">
+      <form onSubmit={submitTx} className="bg-panel border border-panel2 rounded-2xl p-6 grid sm:grid-cols-3 gap-4">
         <select
           value={txForm.account}
           onChange={(e) => setTxForm({ ...txForm, account: e.target.value })}
@@ -198,38 +258,6 @@ export default function Cash() {
           تسجيل العملية
         </button>
       </form>
-
-      {/* Transactions table */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-muted text-right border-b border-panel2">
-              <th className="py-2">الخط/الحساب</th>
-              <th>الخدمة</th>
-              <th>النوع</th>
-              <th>المبلغ</th>
-              <th>العمولة</th>
-              <th>الوقت</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {transactions.map((t) => (
-              <tr key={t._id} className="border-b border-panel2/50">
-                <td className="py-3 text-cream">{t.account?.label || '—'}</td>
-                <td className="text-muted">{SERVICE_LABELS[t.service]}</td>
-                <td className="text-muted">{TYPE_LABELS[t.transactionType]}</td>
-                <td className="font-mono text-gold">{t.amount}</td>
-                <td className="font-mono text-teal">{t.commission}</td>
-                <td className="text-muted text-xs">{new Date(t.createdAt).toLocaleString('ar-EG')}</td>
-                <td className="text-left">
-                  <button onClick={() => removeTx(t._id)} className="text-xs text-red-400">مسح</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
 }

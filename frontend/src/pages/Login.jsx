@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useStore } from '../context/StoreContext';
 
 export default function Login() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const { login, error } = useAuth();
+  const { storeName } = useStore();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -23,7 +25,7 @@ export default function Login() {
         onSubmit={handleSubmit}
         className="w-full max-w-sm bg-panel border border-panel2 rounded-2xl p-8"
       >
-        <h1 className="font-display font-800 text-2xl text-cream mb-1">أبو حفصة ستور</h1>
+        <h1 className="font-display font-800 text-2xl text-cream mb-1">{storeName}</h1>
         <p className="text-muted text-sm mb-6">دخول الموظفين</p>
 
         <label className="block text-sm text-muted mb-1">اسم المستخدم</label>

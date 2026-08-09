@@ -9,7 +9,9 @@ router.get('/track/:ticketNumber', async (req, res) => {
   try {
     const ticket = await MaintenanceTicket.findOne({
       ticketNumber: req.params.ticketNumber,
-    }).select('ticketNumber deviceModel status estimatedCost receivedAt deliveredAt');
+    }).select(
+      'ticketNumber customerName deviceModel issueDescription status estimatedCost finalCost receivedAt deliveredAt'
+    );
     if (!ticket) return res.status(404).json({ message: 'مفيش تذكرة بالرقم ده' });
     res.json(ticket);
   } catch (err) {
@@ -32,9 +34,9 @@ router.get('/', protect, async (req, res) => {
 // POST /api/maintenance
 router.post('/', protect, async (req, res) => {
   try {
-    // auto-generate a simple sequential ticket number like AH-1001
+    // auto-generate a simple sequential numeric ticket number, e.g. 1001, 1002...
     const count = await MaintenanceTicket.countDocuments();
-    const ticketNumber = `AH-${1001 + count}`;
+    const ticketNumber = `${1001 + count}`;
     const ticket = await MaintenanceTicket.create({ ...req.body, ticketNumber });
     res.status(201).json(ticket);
   } catch (err) {

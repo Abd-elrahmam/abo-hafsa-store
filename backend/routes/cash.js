@@ -26,7 +26,7 @@ router.get('/', protect, async (req, res) => {
   }
 });
 
-// GET /api/cash/summary - totals per account (today by default, or date range)
+// GET /api/cash/summary - totals per account (current month by default, or custom date range)
 router.get('/summary', protect, async (req, res) => {
   try {
     const { from, to } = req.query;
@@ -36,9 +36,10 @@ router.get('/summary', protect, async (req, res) => {
       if (from) match.createdAt.$gte = new Date(from);
       if (to) match.createdAt.$lte = new Date(to);
     } else {
-      const startOfDay = new Date();
-      startOfDay.setHours(0, 0, 0, 0);
-      match.createdAt = { $gte: startOfDay };
+      const startOfMonth = new Date();
+      startOfMonth.setDate(1);
+      startOfMonth.setHours(0, 0, 0, 0);
+      match.createdAt = { $gte: startOfMonth };
     }
 
     const summary = await CashTransaction.aggregate([

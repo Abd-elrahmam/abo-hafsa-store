@@ -9,12 +9,15 @@ const STATUS_LABELS = {
   delivered: 'تم التسليم',
 };
 
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
 const EMPTY = {
   customerName: '',
   customerPhone: '',
   deviceModel: '',
   issueDescription: '',
   estimatedCost: '',
+  receivedAt: todayStr(),
 };
 
 export default function Maintenance() {
@@ -39,8 +42,9 @@ export default function Maintenance() {
     await api.post('/maintenance', {
       ...form,
       estimatedCost: Number(form.estimatedCost) || 0,
+      receivedAt: form.receivedAt ? new Date(form.receivedAt) : new Date(),
     });
-    setForm(EMPTY);
+    setForm({ ...EMPTY, receivedAt: todayStr() });
     load();
   };
 
@@ -58,6 +62,17 @@ export default function Maintenance() {
         <input name="customerPhone" value={form.customerPhone} onChange={handleChange} placeholder="رقم التليفون" className="input" required />
         <input name="deviceModel" value={form.deviceModel} onChange={handleChange} placeholder="موديل الجهاز" className="input" required />
         <input name="estimatedCost" value={form.estimatedCost} onChange={handleChange} type="number" placeholder="التكلفة التقريبية" className="input" />
+        <div>
+          <label className="block text-xs text-muted mb-1">تاريخ الاستلام من العميل</label>
+          <input
+            name="receivedAt"
+            value={form.receivedAt}
+            onChange={handleChange}
+            type="date"
+            className="input"
+            required
+          />
+        </div>
         <textarea
           name="issueDescription"
           value={form.issueDescription}
@@ -80,6 +95,9 @@ export default function Maintenance() {
               <p className="font-display font-700 text-cream">{t.deviceModel} — {t.customerName}</p>
               <p className="text-muted text-sm">{t.issueDescription}</p>
               <p className="text-muted text-xs mt-1">{t.customerPhone}</p>
+              <p className="text-muted text-xs mt-1">
+                استلام: {t.receivedAt ? new Date(t.receivedAt).toLocaleDateString('ar-EG') : '—'}
+              </p>
             </div>
             <select
               value={t.status}

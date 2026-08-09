@@ -52,8 +52,11 @@ export default function Settings() {
         </div>
 
         <div>
-          <label className="block text-sm text-muted mb-1">رقم واتساب المحل (بالكود الدولي، مثال 201000000000)</label>
-          <input name="whatsappNumber" value={form.whatsappNumber} onChange={handleChange} className="input" />
+          <label className="block text-sm text-muted mb-1">رقم واتساب المحل</label>
+          <input name="whatsappNumber" value={form.whatsappNumber} onChange={handleChange} className="input" placeholder="201012345678" />
+          <p className="text-xs text-muted mt-1">
+            اكتب الرقم بكود الدولة من غير صفر ومن غير + أو مسافات. مثال: لو رقم المحل 01012345678، اكتبه 201012345678
+          </p>
         </div>
 
         <div>

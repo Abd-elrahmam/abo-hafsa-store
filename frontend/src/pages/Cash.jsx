@@ -13,20 +13,19 @@ const TYPE_LABELS = {
   transfer: 'تحويل',
 };
 
-const EMPTY = {
-  service: 'vodafone_cash',
-  transactionType: 'deposit',
-  amount: '',
-  commission: '',
-  customerPhone: '',
-};
+const EMPTY_ACCOUNT = { service: 'vodafone_cash', label: '', identifier: '' };
+const EMPTY_TX = { account: '', transactionType: 'deposit', amount: '', commission: '', customerPhone: '' };
 
 export default function Cash() {
+  const [accounts, setAccounts] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [summary, setSummary] = useState([]);
-  const [form, setForm] = useState(EMPTY);
+  const [accountForm, setAccountForm] = useState(EMPTY_ACCOUNT);
+  const [txForm, setTxForm] = useState(EMPTY_TX);
+  const [showAccountForm, setShowAccountForm] = useState(false);
 
   const load = () => {
+    api.get('/cash-accounts').then((res) => setAccounts(res.data)).catch((err) => console.error(err));
     api.get('/cash').then((res) => setTransactions(res.data)).catch((err) => console.error(err));
     api.get('/cash/summary').then((res) => setSummary(res.data)).catch((err) => console.error(err));
   };
@@ -35,63 +34,178 @@ export default function Cash() {
     load();
   }, []);
 
-  const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
-
-  const submit = async (e) => {
+  const submitAccount = async (e) => {
     e.preventDefault();
-    await api.post('/cash', {
-      ...form,
-      amount: Number(form.amount) || 0,
-      commission: Number(form.commission) || 0,
-    });
-    setForm(EMPTY);
+    await api.post('/cash-accounts', accountForm);
+    setAccountForm(EMPTY_ACCOUNT);
+    setShowAccountForm(false);
     load();
   };
 
-  const remove = async (id) => {
+  const removeAccount = async (id) => {
+    if (!confirm('متأكد إنك عايز تمسح الخط/الحساب ده؟ العمليات القديمة هتفضل موجودة بس مش هتقدر تسجل عليه عمليات جديدة.')) return;
+    await api.delete(`/cash-accounts/${id}`);
+    load();
+  };
+
+  const submitTx = async (e) => {
+    e.preventDefault();
+    if (!txForm.account) return;
+    await api.post('/cash', {
+      ...txForm,
+      amount: Number(txForm.amount) || 0,
+      commission: Number(txForm.commission) || 0,
+    });
+    setTxForm({ ...EMPTY_TX, account: txForm.account });
+    load();
+  };
+
+  const removeTx = async (id) => {
     if (!confirm('متأكد إنك عايز تمسح العملية دي؟')) return;
     await api.delete(`/cash/${id}`);
     load();
   };
 
+  const summaryForAccount = (accountId) => summary.find((s) => s.account?._id === accountId);
+
   return (
     <div>
       <h1 className="font-display font-800 text-2xl text-cream mb-6">فودافون كاش / انستا باي</h1>
 
-      <div className="grid sm:grid-cols-3 gap-4 mb-8">
-        {summary.map((s) => (
-          <div key={s._id} className="bg-panel border border-panel2 rounded-2xl p-5">
-            <p className="text-muted text-sm mb-1">{SERVICE_LABELS[s._id] || s._id} - النهاردة</p>
-            <p className="font-mono text-xl text-gold">{s.totalAmount} جنيه</p>
-            <p className="text-xs text-muted mt-1">عمولة: {s.totalCommission} جنيه ({s.count} عملية)</p>
-          </div>
-        ))}
+      {/* Accounts / lines */}
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="font-display font-700 text-lg text-cream">الخطوط والحسابات</h2>
+        <button
+          onClick={() => setShowAccountForm((s) => !s)}
+          className="text-sm text-teal font-body hover:underline"
+        >
+          {showAccountForm ? 'إلغاء' : '+ إضافة خط / حساب جديد'}
+        </button>
       </div>
 
-      <form onSubmit={submit} className="bg-panel border border-panel2 rounded-2xl p-6 mb-8 grid sm:grid-cols-3 gap-4">
-        <select name="service" value={form.service} onChange={handleChange} className="input">
-          {Object.entries(SERVICE_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
+      {showAccountForm && (
+        <form onSubmit={submitAccount} className="bg-panel border border-panel2 rounded-2xl p-6 mb-6 grid sm:grid-cols-4 gap-4">
+          <select
+            value={accountForm.service}
+            onChange={(e) => setAccountForm({ ...accountForm, service: e.target.value })}
+            className="input"
+          >
+            {Object.entries(SERVICE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+          <input
+            value={accountForm.label}
+            onChange={(e) => setAccountForm({ ...accountForm, label: e.target.value })}
+            placeholder="اسم مميز للخط (مثلاً: خط أحمد)"
+            className="input"
+            required
+          />
+          <input
+            value={accountForm.identifier}
+            onChange={(e) => setAccountForm({ ...accountForm, identifier: e.target.value })}
+            placeholder="رقم الهاتف أو الحساب"
+            className="input"
+          />
+          <button type="submit" className="bg-teal text-deep font-display font-700 px-5 py-2.5 rounded-xl">
+            إضافة
+          </button>
+        </form>
+      )}
+
+      {accounts.length === 0 ? (
+        <p className="text-muted text-sm mb-8">مفيش خطوط أو حسابات لسه - ضيف واحد عشان تقدر تسجل عمليات.</p>
+      ) : (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-10">
+          {accounts.map((acc) => {
+            const s = summaryForAccount(acc._id);
+            return (
+              <div key={acc._id} className="bg-panel border border-panel2 rounded-2xl p-5">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <span className="font-mono text-xs text-teal">{SERVICE_LABELS[acc.service]}</span>
+                    <h3 className="font-display font-700 text-cream mt-1">{acc.label}</h3>
+                    {acc.identifier && <p className="text-xs text-muted mt-0.5">{acc.identifier}</p>}
+                  </div>
+                  <button onClick={() => removeAccount(acc._id)} className="text-xs text-red-400">مسح</button>
+                </div>
+                <div className="mt-4 flex items-center justify-between">
+                  <div>
+                    <p className="text-xs text-muted">النهاردة</p>
+                    <p className="font-mono text-gold">{s?.totalAmount || 0} جنيه</p>
+                    <p className="text-xs text-muted">عمولة: {s?.totalCommission || 0} ({s?.count || 0} عملية)</p>
+                  </div>
+                  <button
+                    onClick={() => setTxForm({ ...EMPTY_TX, account: acc._id })}
+                    className="text-xs bg-teal/10 text-teal border border-teal/30 rounded-lg px-3 py-1.5 hover:bg-teal/20 transition-colors"
+                  >
+                    تسجيل عملية
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Transaction form */}
+      <h2 className="font-display font-700 text-lg text-cream mb-4">تسجيل عملية جديدة</h2>
+      <form onSubmit={submitTx} className="bg-panel border border-panel2 rounded-2xl p-6 mb-8 grid sm:grid-cols-3 gap-4">
+        <select
+          value={txForm.account}
+          onChange={(e) => setTxForm({ ...txForm, account: e.target.value })}
+          className="input"
+          required
+        >
+          <option value="">اختار الخط / الحساب</option>
+          {accounts.map((acc) => (
+            <option key={acc._id} value={acc._id}>
+              {SERVICE_LABELS[acc.service]} — {acc.label}
+            </option>
           ))}
         </select>
-        <select name="transactionType" value={form.transactionType} onChange={handleChange} className="input">
+        <select
+          value={txForm.transactionType}
+          onChange={(e) => setTxForm({ ...txForm, transactionType: e.target.value })}
+          className="input"
+        >
           {Object.entries(TYPE_LABELS).map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
           ))}
         </select>
-        <input name="customerPhone" value={form.customerPhone} onChange={handleChange} placeholder="رقم العميل (اختياري)" className="input" />
-        <input name="amount" value={form.amount} onChange={handleChange} type="number" placeholder="المبلغ" className="input" required />
-        <input name="commission" value={form.commission} onChange={handleChange} type="number" placeholder="العمولة" className="input" />
-        <button type="submit" className="bg-teal text-deep font-display font-700 px-5 py-2.5 rounded-xl w-fit">
+        <input
+          value={txForm.customerPhone}
+          onChange={(e) => setTxForm({ ...txForm, customerPhone: e.target.value })}
+          placeholder="رقم العميل (اختياري)"
+          className="input"
+        />
+        <input
+          value={txForm.amount}
+          onChange={(e) => setTxForm({ ...txForm, amount: e.target.value })}
+          type="number"
+          placeholder="المبلغ"
+          className="input"
+          required
+        />
+        <input
+          value={txForm.commission}
+          onChange={(e) => setTxForm({ ...txForm, commission: e.target.value })}
+          type="number"
+          placeholder="العمولة"
+          className="input"
+        />
+        <button type="submit" className="bg-gold text-deep font-display font-700 px-5 py-2.5 rounded-xl w-fit">
           تسجيل العملية
         </button>
       </form>
 
+      {/* Transactions table */}
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-muted text-right border-b border-panel2">
-              <th className="py-2">الخدمة</th>
+              <th className="py-2">الخط/الحساب</th>
+              <th>الخدمة</th>
               <th>النوع</th>
               <th>المبلغ</th>
               <th>العمولة</th>
@@ -102,13 +216,14 @@ export default function Cash() {
           <tbody>
             {transactions.map((t) => (
               <tr key={t._id} className="border-b border-panel2/50">
-                <td className="py-3 text-cream">{SERVICE_LABELS[t.service]}</td>
+                <td className="py-3 text-cream">{t.account?.label || '—'}</td>
+                <td className="text-muted">{SERVICE_LABELS[t.service]}</td>
                 <td className="text-muted">{TYPE_LABELS[t.transactionType]}</td>
                 <td className="font-mono text-gold">{t.amount}</td>
                 <td className="font-mono text-teal">{t.commission}</td>
                 <td className="text-muted text-xs">{new Date(t.createdAt).toLocaleString('ar-EG')}</td>
                 <td className="text-left">
-                  <button onClick={() => remove(t._id)} className="text-xs text-red-400">مسح</button>
+                  <button onClick={() => removeTx(t._id)} className="text-xs text-red-400">مسح</button>
                 </td>
               </tr>
             ))}

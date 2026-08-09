@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const cashTransactionSchema = new mongoose.Schema(
   {
+    account: { type: mongoose.Schema.Types.ObjectId, ref: 'CashAccount', required: true },
     service: {
       type: String,
       enum: ['vodafone_cash', 'instapay', 'other_wallet'],

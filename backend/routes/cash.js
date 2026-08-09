@@ -1,5 +1,6 @@
 const express = require('express');
 const CashTransaction = require('../models/CashTransaction');
+const CashAccount = require('../models/CashAccount');
 const { protect } = require('../middleware/auth');
 
 const router = express.Router();
@@ -7,22 +8,25 @@ const router = express.Router();
 // GET /api/cash
 router.get('/', protect, async (req, res) => {
   try {
-    const { service, from, to } = req.query;
+    const { service, account, from, to } = req.query;
     const filter = {};
     if (service) filter.service = service;
+    if (account) filter.account = account;
     if (from || to) {
       filter.createdAt = {};
       if (from) filter.createdAt.$gte = new Date(from);
       if (to) filter.createdAt.$lte = new Date(to);
     }
-    const transactions = await CashTransaction.find(filter).sort({ createdAt: -1 });
+    const transactions = await CashTransaction.find(filter)
+      .populate('account', 'label service identifier')
+      .sort({ createdAt: -1 });
     res.json(transactions);
   } catch (err) {
     res.status(500).json({ message: 'حصل خطأ', error: err.message });
   }
 });
 
-// GET /api/cash/summary - totals per service (today by default, or date range)
+// GET /api/cash/summary - totals per account (today by default, or date range)
 router.get('/summary', protect, async (req, res) => {
   try {
     const { from, to } = req.query;
@@ -41,14 +45,26 @@ router.get('/summary', protect, async (req, res) => {
       { $match: match },
       {
         $group: {
-          _id: '$service',
+          _id: '$account',
+          service: { $first: '$service' },
           totalAmount: { $sum: '$amount' },
           totalCommission: { $sum: '$commission' },
           count: { $sum: 1 },
         },
       },
     ]);
-    res.json(summary);
+
+    // attach account label/identifier to each summary row
+    const accountIds = summary.map((s) => s._id);
+    const accounts = await CashAccount.find({ _id: { $in: accountIds } });
+    const accountMap = Object.fromEntries(accounts.map((a) => [a._id.toString(), a]));
+
+    const enriched = summary.map((s) => ({
+      ...s,
+      account: accountMap[s._id?.toString()] || null,
+    }));
+
+    res.json(enriched);
   } catch (err) {
     res.status(500).json({ message: 'حصل خطأ', error: err.message });
   }
@@ -57,11 +73,22 @@ router.get('/summary', protect, async (req, res) => {
 // POST /api/cash
 router.post('/', protect, async (req, res) => {
   try {
+    const { account: accountId, transactionType, amount, commission, customerPhone, notes } = req.body;
+    const account = await CashAccount.findById(accountId);
+    if (!account) return res.status(400).json({ message: 'الخط/الحساب المختار مش موجود' });
+
     const transaction = await CashTransaction.create({
-      ...req.body,
+      account: account._id,
+      service: account.service,
+      transactionType,
+      amount,
+      commission,
+      customerPhone,
+      notes,
       createdBy: req.user.id,
     });
-    res.status(201).json(transaction);
+    const populated = await transaction.populate('account', 'label service identifier');
+    res.status(201).json(populated);
   } catch (err) {
     res.status(400).json({ message: 'بيانات غلط', error: err.message });
   }

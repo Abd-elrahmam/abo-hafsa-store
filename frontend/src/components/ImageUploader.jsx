@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import api from '../api/axios';
+import api, { getFileUrl } from '../api/axios';
 
 export default function ImageUploader({ value, onChange, label, shape = 'square' }) {
   const inputRef = useRef(null);
@@ -35,7 +35,7 @@ export default function ImageUploader({ value, onChange, label, shape = 'square'
         className={`relative w-32 h-32 ${shapeClass} bg-panel2 border-2 border-dashed border-panel2 overflow-hidden cursor-pointer group hover:border-teal transition-colors flex items-center justify-center`}
       >
         {value ? (
-          <img src={value} alt={label || 'صورة'} className="w-full h-full object-cover" />
+          <img src={getFileUrl(value)} alt={label || 'صورة'} className="w-full h-full object-cover" />
         ) : (
           <span className="text-muted text-xs text-center px-2">اضغط لرفع صورة</span>
         )}

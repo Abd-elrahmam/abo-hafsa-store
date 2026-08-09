@@ -8,6 +8,7 @@ const authRoutes = require('./routes/auth');
 const productRoutes = require('./routes/products');
 const maintenanceRoutes = require('./routes/maintenance');
 const cashRoutes = require('./routes/cash');
+const cashAccountRoutes = require('./routes/cashAccounts');
 const uploadRoutes = require('./routes/upload');
 const settingsRoutes = require('./routes/settings');
 
@@ -25,6 +26,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/maintenance', maintenanceRoutes);
 app.use('/api/cash', cashRoutes);
+app.use('/api/cash-accounts', cashAccountRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/settings', settingsRoutes);
 

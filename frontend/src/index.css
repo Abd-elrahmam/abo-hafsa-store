@@ -2,12 +2,34 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Light theme (default) */
+:root {
+  --color-deep: 245 243 238;   /* page background - warm off-white */
+  --color-panel: 255 255 255;  /* card background - white */
+  --color-panel2: 226 220 208; /* borders / dividers */
+  --color-gold: 191 122 27;    /* accent - darker gold for contrast on light bg */
+  --color-teal: 25 128 116;    /* accent - darker teal for contrast on light bg */
+  --color-cream: 31 28 23;     /* main text - near-black */
+  --color-muted: 108 101 89;   /* secondary text */
+}
+
+/* Dark theme */
+.dark {
+  --color-deep: 18 24 31;
+  --color-panel: 27 36 48;
+  --color-panel2: 35 46 61;
+  --color-gold: 232 163 61;
+  --color-teal: 43 179 163;
+  --color-cream: 242 239 233;
+  --color-muted: 139 148 163;
+}
+
 html {
   scroll-behavior: smooth;
 }
 
 body {
-  @apply bg-deep text-cream font-body;
+  @apply bg-deep text-cream font-body transition-colors duration-300;
 }
 
 ::selection {
@@ -15,7 +37,7 @@ body {
 }
 
 .input {
-  @apply bg-deep border border-panel2 rounded-xl px-4 py-2.5 text-cream w-full;
+  @apply bg-panel2/30 border border-panel2 rounded-xl px-4 py-2.5 text-cream w-full transition-colors;
 }
 .input:focus {
   @apply border-teal outline-none;
@@ -45,7 +67,7 @@ table tbody tr {
   transition: background-color 0.15s ease;
 }
 table tbody tr:hover {
-  background-color: rgba(255, 255, 255, 0.02);
+  @apply bg-panel2/20;
 }
 
 @media (prefers-reduced-motion: reduce) {

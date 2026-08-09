@@ -1,5 +1,6 @@
-import { NavLink, Navigate, Outlet } from 'react-router-dom';
+import { Link, NavLink, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import ThemeToggle from './ThemeToggle';
 
 const LINKS = [
   { to: '/dashboard', label: 'نظرة عامة', end: true },
@@ -18,7 +19,19 @@ export default function DashboardLayout() {
     <div className="min-h-screen flex flex-col sm:flex-row">
       <aside className="sm:w-56 bg-panel border-b sm:border-b-0 sm:border-l border-panel2 p-5 flex sm:flex-col justify-between">
         <div>
-          <h2 className="font-display font-800 text-cream mb-6">أبو حفصة ستور</h2>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-display font-800 text-cream">أبو حفصة ستور</h2>
+            <ThemeToggle />
+          </div>
+          <Link
+            to="/"
+            className="flex items-center gap-1.5 text-xs font-mono text-muted hover:text-teal transition-colors mb-6 w-fit"
+          >
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 18l6-6-6-6" transform="rotate(180 12 12)" />
+            </svg>
+            رجوع للصفحة الرئيسية
+          </Link>
           <nav className="flex sm:flex-col gap-2 flex-wrap">
             {LINKS.map((l) => (
               <NavLink

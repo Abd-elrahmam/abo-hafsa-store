@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
@@ -9,13 +10,13 @@ export default {
         800: '800',
       },
       colors: {
-        deep: '#12181F',
-        panel: '#1B2430',
-        panel2: '#232E3D',
-        gold: '#E8A33D',
-        teal: '#2BB3A3',
-        cream: '#F2EFE9',
-        muted: '#8B94A3',
+        deep: 'rgb(var(--color-deep) / <alpha-value>)',
+        panel: 'rgb(var(--color-panel) / <alpha-value>)',
+        panel2: 'rgb(var(--color-panel2) / <alpha-value>)',
+        gold: 'rgb(var(--color-gold) / <alpha-value>)',
+        teal: 'rgb(var(--color-teal) / <alpha-value>)',
+        cream: 'rgb(var(--color-cream) / <alpha-value>)',
+        muted: 'rgb(var(--color-muted) / <alpha-value>)',
       },
       fontFamily: {
         display: ['Cairo', 'sans-serif'],

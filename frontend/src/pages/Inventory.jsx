@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import api from '../api/axios';
+import api, { getFileUrl } from '../api/axios';
 import ImageUploader from '../components/ImageUploader';
 
 const EMPTY = {
@@ -145,7 +145,7 @@ export default function Inventory() {
               <tr key={item._id} className="border-b border-panel2/50">
                 <td className="py-3">
                   {item.imageUrl ? (
-                    <img src={item.imageUrl} alt={item.name} className="w-10 h-10 rounded-lg object-cover" />
+                    <img src={getFileUrl(item.imageUrl)} alt={item.name} className="w-10 h-10 rounded-lg object-cover" />
                   ) : (
                     <div className="w-10 h-10 rounded-lg bg-panel2" />
                   )}

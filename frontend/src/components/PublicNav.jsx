@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import ThemeToggle from './ThemeToggle';
 
 export default function PublicNav() {
   return (
@@ -21,13 +22,17 @@ export default function PublicNav() {
             تواصل معانا
           </a>
         </div>
-        <Link
-          to="/login"
-          className="text-xs font-mono text-muted border border-panel2 rounded-full px-3 py-1.5 hover:border-teal hover:text-teal transition-colors"
-        >
-          دخول الموظفين
-        </Link>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <Link
+            to="/login"
+            className="text-xs font-mono text-muted border border-panel2 rounded-full px-3 py-1.5 hover:border-teal hover:text-teal transition-colors"
+          >
+            دخول الموظفين
+          </Link>
+        </div>
       </nav>
     </header>
   );
 }
+

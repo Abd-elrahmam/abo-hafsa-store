@@ -27,6 +27,11 @@ export default function ImageUploader({ value, onChange, label, shape = 'square'
 
   const shapeClass = shape === 'circle' ? 'rounded-full' : 'rounded-2xl';
 
+  const removeImage = (e) => {
+    e.stopPropagation();
+    onChange('');
+  };
+
   return (
     <div>
       {label && <p className="text-sm text-muted mb-2">{label}</p>}
@@ -42,6 +47,16 @@ export default function ImageUploader({ value, onChange, label, shape = 'square'
         <div className="absolute inset-0 bg-deep/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
           <span className="text-cream text-xs">{uploading ? 'بيترفع...' : 'غيّر الصورة'}</span>
         </div>
+        {value && (
+          <button
+            type="button"
+            onClick={removeImage}
+            title="مسح الصورة"
+            className="absolute top-1.5 left-1.5 w-6 h-6 rounded-full bg-deep/80 text-red-400 flex items-center justify-center text-sm hover:bg-red-400 hover:text-deep transition-colors z-10"
+          >
+            ×
+          </button>
+        )}
       </div>
       <input
         ref={inputRef}

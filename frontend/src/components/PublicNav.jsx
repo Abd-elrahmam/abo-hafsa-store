@@ -25,6 +25,9 @@ export default function PublicNav() {
           <a href="#catalog" className="hover:text-cream transition-colors">
             الموبايلات المتاحة
           </a>
+          <a href="#accessories" className="hover:text-cream transition-colors">
+            الإكسسوارات
+          </a>
           <a href="#contact" className="hover:text-cream transition-colors">
             تواصل معانا
           </a>
@@ -35,7 +38,7 @@ export default function PublicNav() {
             to="/login"
             className="text-xs font-mono text-muted border border-panel2 rounded-full px-3 py-1.5 hover:border-teal hover:text-teal transition-colors"
           >
-          الأدمن
+            دخول الموظفين
           </Link>
         </div>
       </nav>

@@ -31,12 +31,24 @@ router.get('/', protect, async (req, res) => {
   }
 });
 
+// Generates a random numeric ticket number and guarantees it's unique by
+// retrying if it happens to collide with an existing one. Using a random
+// number (instead of counting documents) means deleting old tickets can
+// never cause a new ticket to accidentally reuse an existing number.
+const generateUniqueTicketNumber = async () => {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const candidate = String(Math.floor(1000 + Math.random() * 9000)); // 4-digit random number
+    const exists = await MaintenanceTicket.exists({ ticketNumber: candidate });
+    if (!exists) return candidate;
+  }
+  // Extremely unlikely fallback: fall back to a longer random number
+  return String(Date.now()).slice(-6);
+};
+
 // POST /api/maintenance
 router.post('/', protect, async (req, res) => {
   try {
-    // auto-generate a simple sequential numeric ticket number, e.g. 1001, 1002...
-    const count = await MaintenanceTicket.countDocuments();
-    const ticketNumber = `${1001 + count}`;
+    const ticketNumber = await generateUniqueTicketNumber();
     const ticket = await MaintenanceTicket.create({ ...req.body, ticketNumber });
     res.status(201).json(ticket);
   } catch (err) {

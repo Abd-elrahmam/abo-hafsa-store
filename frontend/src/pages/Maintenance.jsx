@@ -87,9 +87,9 @@ export default function Maintenance() {
         </button>
       </form>
 
-      <div className="space-y-3">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {tickets.map((t) => (
-          <div key={t._id} className="bg-panel border border-panel2 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+          <div key={t._id} className="bg-panel border border-panel2 rounded-2xl p-5 flex flex-col gap-3">
             <div>
               <p className="font-mono text-gold text-sm">{t.ticketNumber}</p>
               <p className="font-display font-700 text-cream">{t.deviceModel} — {t.customerName}</p>
@@ -102,7 +102,7 @@ export default function Maintenance() {
             <select
               value={t.status}
               onChange={(e) => updateStatus(t._id, e.target.value)}
-              className="input w-auto"
+              className="input w-full"
             >
               {Object.entries(STATUS_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>

@@ -2,7 +2,8 @@ const mongoose = require('mongoose');
 
 const productSchema = new mongoose.Schema(
   {
-    type: { type: String, enum: ['phone', 'accessory'], required: true },
+    type: { type: String, required: true, trim: true },
+    // type: { type: String, enum: ['phone', 'accessory'], required: true },
     name: { type: String, required: true }, // e.g. "iPhone 12 64GB" or "USB-C Cable"
     brand: { type: String },
     imei: { type: String }, // only for phones

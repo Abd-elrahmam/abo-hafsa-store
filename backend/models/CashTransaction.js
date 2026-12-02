@@ -15,7 +15,10 @@ const cashTransactionSchema = new mongoose.Schema(
     },
     amount: { type: Number, required: true },
     commission: { type: Number, required: true, default: 0 },
+    customerName: { type: String, trim: true },
     customerPhone: { type: String },
+    // Has the customer received it? Old transactions default to false.
+    received: { type: Boolean, default: false },
     notes: { type: String },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },

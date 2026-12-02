@@ -74,7 +74,16 @@ router.get('/summary', protect, async (req, res) => {
 // POST /api/cash
 router.post('/', protect, async (req, res) => {
   try {
-    const { account: accountId, transactionType, amount, commission, customerPhone, notes } = req.body;
+    const {
+      account: accountId,
+      transactionType,
+      amount,
+      commission,
+      customerName,
+      customerPhone,
+      received,
+      notes,
+    } = req.body;
     const account = await CashAccount.findById(accountId);
     if (!account) return res.status(400).json({ message: 'الخط/الحساب المختار مش موجود' });
 
@@ -84,12 +93,50 @@ router.post('/', protect, async (req, res) => {
       transactionType,
       amount,
       commission,
+      customerName,
       customerPhone,
+      received: received === true,
       notes,
       createdBy: req.user.id,
     });
     const populated = await transaction.populate('account', 'label service identifier');
     res.status(201).json(populated);
+  } catch (err) {
+    res.status(400).json({ message: 'بيانات غلط', error: err.message });
+  }
+});
+
+// PUT /api/cash/:id - edit a transaction (only these fields can change; the line/account can't)
+router.put('/:id', protect, async (req, res) => {
+  try {
+    const allowed = [
+      'transactionType',
+      'amount',
+      'commission',
+      'customerName',
+      'customerPhone',
+      'received',
+      'notes',
+    ];
+    const updates = {};
+    for (const key of allowed) {
+      if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
+
+    if (updates.amount !== undefined && Number.isNaN(Number(updates.amount))) {
+      return res.status(400).json({ message: 'المبلغ لازم يكون رقم' });
+    }
+    if (updates.commission !== undefined && Number.isNaN(Number(updates.commission))) {
+      return res.status(400).json({ message: 'العمولة لازم تكون رقم' });
+    }
+
+    const transaction = await CashTransaction.findByIdAndUpdate(req.params.id, updates, {
+      new: true,
+      runValidators: true,
+    }).populate('account', 'label service identifier');
+
+    if (!transaction) return res.status(404).json({ message: 'العملية مش موجودة' });
+    res.json(transaction);
   } catch (err) {
     res.status(400).json({ message: 'بيانات غلط', error: err.message });
   }

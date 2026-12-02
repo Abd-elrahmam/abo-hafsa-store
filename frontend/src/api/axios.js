@@ -1,20 +1,22 @@
 import axios from 'axios';
 
-// In production (Vercel) we talk to the Railway backend directly via VITE_API_URL.
-// In local dev, we fall back to the Vite proxy ('/api' -> http://localhost:5000).
-const backendOrigin = import.meta.env.VITE_API_URL || '';
+// لو VITE_API_URL مش متعرف (في التطوير)، نستخدم localhost
+const backendOrigin = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 const api = axios.create({
   baseURL: `${backendOrigin}/api`,
 });
 
-// Helper to build a full URL for images/files served from the backend
-// (e.g. product photos, store/owner photos) since they're stored as
-// relative paths like "/uploads/xxx.jpg".
 export const getFileUrl = (path) => {
   if (!path) return '';
+  // لو الصورة رابط كامل (من نت)، رجعها زي ما هي
   if (path.startsWith('http')) return path;
-  return `${backendOrigin}${path}`;
+  
+  // تأكد إن المسار فيه سلاش في الأول
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  
+  // بنجمع رابط الباك إند مع مسار الصورة
+  return `${backendOrigin}${cleanPath}`;
 };
 
 api.interceptors.request.use((config) => {

@@ -4,10 +4,14 @@ const { protect } = require('../middleware/auth');
 
 const router = express.Router();
 
-// GET /api/products/public - public catalog for the landing page (in-stock only)
+// GET /api/products/public - public catalog for the landing page.
+// Only in-stock items the owner hasn't hidden ($ne: true also covers old products without the field).
 router.get('/public', async (req, res) => {
   try {
-    const products = await Product.find({ status: 'in_stock' }).sort({ createdAt: -1 });
+    const products = await Product.find({
+      status: 'in_stock',
+      hidden: { $ne: true },
+    }).sort({ createdAt: -1 });
     res.json(products);
   } catch (err) {
     res.status(500).json({ message: 'حصل خطأ', error: err.message });

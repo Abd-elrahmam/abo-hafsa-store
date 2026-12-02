@@ -32,8 +32,26 @@ export default function Inventory() {
   const [showAddCategory, setShowAddCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
 
+  // The landing page can't read this browser's localStorage, so each product in a
+  // custom category also stores the category's display name. Older products that
+  // were saved before that get their label filled in here, once, quietly.
+  const backfillLabels = (list) => {
+    list
+      .filter((i) => !i.categoryLabel && i.type !== 'phone' && i.type !== 'accessory')
+      .forEach((i) => {
+        const cat = categories.find((c) => c.value === i.type);
+        if (cat) api.put(`/products/${i._id}`, { categoryLabel: cat.label }).catch(() => {});
+      });
+  };
+
   const load = () => {
-    api.get('/products').then((res) => setItems(res.data)).catch((err) => console.error(err));
+    api
+      .get('/products')
+      .then((res) => {
+        setItems(res.data);
+        backfillLabels(res.data);
+      })
+      .catch((err) => console.error(err));
   };
 
   useEffect(() => {
@@ -57,22 +75,33 @@ export default function Inventory() {
     setShowAddCategory(false);
   };
 
+  const getCategoryLabel = (typeVal) => {
+    const cat = categories.find((c) => c.value === typeVal);
+    return cat ? cat.label : typeVal;
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     const payload = {
       ...form,
+      categoryLabel: getCategoryLabel(form.type),
       purchasePrice: Number(form.purchasePrice) || 0,
       sellingPrice: Number(form.sellingPrice) || 0,
       quantity: Number(form.quantity) || 1,
     };
-    if (editingId) {
-      await api.put(`/products/${editingId}`, payload);
-    } else {
-      await api.post('/products', payload);
+    try {
+      if (editingId) {
+        await api.put(`/products/${editingId}`, payload);
+      } else {
+        await api.post('/products', payload);
+      }
+      setForm(EMPTY);
+      setEditingId(null);
+      load();
+    } catch (err) {
+      console.error(err);
+      alert(err.response?.data?.error || 'معرفناش نحفظ المنتج، حاول تاني.');
     }
-    setForm(EMPTY);
-    setEditingId(null);
-    load();
   };
 
   const edit = (item) => {
@@ -95,15 +124,21 @@ export default function Inventory() {
     load();
   };
 
+  // Hide/show on the public site without deleting. Stays in the inventory either way.
+  const toggleHidden = async (item) => {
+    try {
+      await api.put(`/products/${item._id}`, { hidden: !item.hidden });
+      load();
+    } catch (err) {
+      console.error(err);
+      alert('معرفناش نغيّر حالة الظهور، حاول تاني.');
+    }
+  };
+
   const activeItems = items.filter((i) => i.type === activeTab);
   const filtered = activeItems.filter((i) =>
     i.name.toLowerCase().includes(filter.toLowerCase())
   );
-
-  const getCategoryLabel = (typeVal) => {
-    const cat = categories.find(c => c.value === typeVal);
-    return cat ? cat.label : typeVal;
-  };
 
   // كلاس موحد للـ Select عشان شكله يبقى حلو
   const selectClass = "w-full bg-panel text-cream border border-panel2 rounded-xl px-4 py-2.5 text-sm outline-none appearance-none transition-colors focus:border-teal cursor-pointer";
@@ -125,21 +160,21 @@ export default function Inventory() {
 
         {/* قسم اختيار الفئة مع زرار الإضافة */}
         <div className="flex gap-2 items-center">
-          <select 
-            name="type" 
-            value={form.type} 
-            onChange={handleChange} 
+          <select
+            name="type"
+            value={form.type}
+            onChange={handleChange}
             className={selectClass}
             style={{ backgroundImage: arrowBg, backgroundRepeat: 'no-repeat', backgroundPosition: 'left 1rem center', backgroundSize: '1.2rem' }}
           >
-            {categories.map(cat => (
+            {categories.map((cat) => (
               <option key={cat.value} value={cat.value} className="bg-panel text-cream">
                 {cat.label}
               </option>
             ))}
           </select>
-          <button 
-            type="button" 
+          <button
+            type="button"
             onClick={() => setShowAddCategory(!showAddCategory)}
             className="bg-panel2 text-cream px-3 py-2.5 rounded-xl border border-panel2 hover:bg-panel2/80 transition-colors shrink-0"
             title="إضافة فئة جديدة"
@@ -150,25 +185,25 @@ export default function Inventory() {
 
         <input name="name" value={form.name} onChange={handleChange} placeholder="اسم المنتج" className="input" required />
         <input name="brand" value={form.brand} onChange={handleChange} placeholder="الماركة" className="input" />
-        
+
         {form.type === 'phone' && (
           <input name="imei" value={form.imei} onChange={handleChange} placeholder="IMEI" className="input" />
         )}
-        
-        <select 
-          name="condition" 
-          value={form.condition} 
-          onChange={handleChange} 
+
+        <select
+          name="condition"
+          value={form.condition}
+          onChange={handleChange}
           className={selectClass}
           style={{ backgroundImage: arrowBg, backgroundRepeat: 'no-repeat', backgroundPosition: 'left 1rem center', backgroundSize: '1.2rem' }}
         >
-          <option value="used" className="bg-panel text-cream">مستعمل</option>
           <option value="new" className="bg-panel text-cream">جديد</option>
+          <option value="used" className="bg-panel text-cream">مستعمل</option>
         </select>
 
         <input name="purchasePrice" value={form.purchasePrice} onChange={handleChange} type="number" placeholder="سعر الشراء" className="input" />
         <input name="sellingPrice" value={form.sellingPrice} onChange={handleChange} type="number" placeholder="سعر البيع" className="input" />
-        
+
         {form.type !== 'phone' && (
           <input name="quantity" value={form.quantity} onChange={handleChange} type="number" placeholder="الكمية" className="input" />
         )}
@@ -194,7 +229,7 @@ export default function Inventory() {
 
       {showAddCategory && (
         <div className="bg-panel border border-teal/30 rounded-2xl p-4 mb-4 flex gap-3 items-center">
-          <input 
+          <input
             value={newCategoryName}
             onChange={(e) => setNewCategoryName(e.target.value)}
             placeholder="اسم الفئة الجديدة (مثلاً: ساعات)"
@@ -207,8 +242,8 @@ export default function Inventory() {
       )}
 
       <div className="flex items-center gap-2 mb-4 overflow-x-auto pb-2">
-        {categories.map(cat => {
-          const count = items.filter(i => i.type === cat.value).length;
+        {categories.map((cat) => {
+          const count = items.filter((i) => i.type === cat.value).length;
           return (
             <button
               key={cat.value}
@@ -248,7 +283,7 @@ export default function Inventory() {
           </thead>
           <tbody>
             {filtered.map((item) => (
-              <tr key={item._id} className="border-b border-panel2/50">
+              <tr key={item._id} className={`border-b border-panel2/50 ${item.hidden ? 'opacity-60' : ''}`}>
                 <td className="py-3">
                   {item.imageUrl ? (
                     <img src={getFileUrl(item.imageUrl)} alt={item.name} className="w-10 h-10 rounded-lg object-cover" />
@@ -265,11 +300,19 @@ export default function Inventory() {
                   <span className={item.status === 'in_stock' ? 'text-teal' : 'text-muted'}>
                     {item.status === 'in_stock' ? 'متاح' : item.status === 'sold' ? 'اتباع' : 'محجوز'}
                   </span>
+                  {item.hidden && item.status === 'in_stock' && (
+                    <span className="block text-xs text-muted">مخفي من الموقع</span>
+                  )}
                 </td>
                 <td className="text-left space-x-2 space-x-reverse whitespace-nowrap">
                   {item.status === 'in_stock' && (
                     <button onClick={() => markSold(item._id)} className="text-xs text-teal">
                       اتباع
+                    </button>
+                  )}
+                  {item.status === 'in_stock' && (
+                    <button onClick={() => toggleHidden(item)} className="text-xs text-cream mx-2">
+                      {item.hidden ? 'إظهار' : 'إخفاء'}
                     </button>
                   )}
                   <button onClick={() => edit(item)} className="text-xs text-gold mx-2">

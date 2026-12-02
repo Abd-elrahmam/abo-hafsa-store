@@ -22,6 +22,7 @@ const fadeUp = {
 export default function Landing() {
   const [phones, setPhones] = useState([]);
   const [accessories, setAccessories] = useState([]);
+  const [otherSections, setOtherSections] = useState([]);
   const [settings, setSettings] = useState(null);
   const [ticketNumber, setTicketNumber] = useState('');
   const [ticketResult, setTicketResult] = useState(null);
@@ -32,10 +33,24 @@ export default function Landing() {
       .then((res) => {
         setPhones(res.data.filter((p) => p.type === 'phone').slice(0, 8));
         setAccessories(res.data.filter((p) => p.type === 'accessory').slice(0, 8));
+
+        // Any other category the owner created in the inventory gets its own section.
+        const groups = {};
+        res.data
+          .filter((p) => p.type !== 'phone' && p.type !== 'accessory')
+          .forEach((p) => {
+            if (!groups[p.type]) groups[p.type] = { type: p.type, label: 'منتجات أخرى', items: [] };
+            if (p.categoryLabel) groups[p.type].label = p.categoryLabel;
+            groups[p.type].items.push(p);
+          });
+        setOtherSections(
+          Object.values(groups).map((g) => ({ ...g, items: g.items.slice(0, 8) }))
+        );
       })
       .catch(() => {
         setPhones([]);
         setAccessories([]);
+        setOtherSections([]);
       });
     api.get('/settings/public')
       .then((res) => setSettings(res.data))
@@ -238,6 +253,17 @@ export default function Landing() {
           <ProductGrid items={accessories} />
         )}
       </section>
+
+      {/* Extra categories created from the inventory page */}
+      {otherSections.map((sec) => (
+        <section key={sec.type} id={`cat-${sec.type}`} className="max-w-6xl mx-auto px-5 py-16 border-t border-panel2">
+          <div className="flex items-center justify-between mb-6">
+            <h2 className="font-display font-700 text-2xl text-cream">{sec.label}</h2>
+            <TicketTag>{sec.items.length} قطعة متاحة</TicketTag>
+          </div>
+          <ProductGrid items={sec.items} />
+        </section>
+      ))}
 
       {/* Contact */}
       <section id="contact" className="max-w-6xl mx-auto px-5 py-16 border-t border-panel2">

@@ -52,7 +52,7 @@ export default function DashboardLayout() {
           </nav>
         </div>
         <div className="hidden sm:block">
-          <p className="text-xs text-muted mb-2">{user.name}</p>
+          {/* <p className="text-xs text-muted mb-2">{user.name}</p> */}
           <button
             onClick={logout}
             className="text-xs font-mono text-red-400 hover:text-red-300"

@@ -85,4 +85,15 @@ router.delete('/:id', protect, async (req, res) => {
   }
 });
 
+// DELETE /api/maintenance/:id
+router.delete('/:id', protect, async (req, res) => {
+  try {
+    const ticket = await MaintenanceTicket.findByIdAndDelete(req.params.id);
+    if (!ticket) return res.status(404).json({ message: 'التذكرة مش موجودة' });
+    res.json({ message: 'اتمسحت بنجاح' });
+  } catch (err) {
+    res.status(500).json({ message: 'حصل خطأ', error: err.message });
+  }
+});
+
 module.exports = router;

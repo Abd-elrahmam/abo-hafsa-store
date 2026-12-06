@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useStore } from '../context/StoreContext';
 
 export default function Login() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const { login, error } = useAuth();
   const { storeName } = useStore();
@@ -37,13 +39,24 @@ export default function Login() {
         />
 
         <label className="block text-sm text-muted mb-1">الباسورد</label>
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full bg-deep border border-panel2 rounded-xl px-4 py-2.5 text-cream mb-4 focus:border-teal outline-none"
-          required
-        />
+        <div className="relative mb-4">
+          <input
+            type={showPassword ? 'text' : 'password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full bg-deep border border-panel2 rounded-xl pr-4 pl-12 py-2.5 text-cream focus:border-teal outline-none"
+            required
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((s) => !s)}
+            aria-label={showPassword ? 'إخفاء الباسورد' : 'إظهار الباسورد'}
+            title={showPassword ? 'إخفاء الباسورد' : 'إظهار الباسورد'}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted hover:text-cream transition-colors"
+          >
+            {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+          </button>
+        </div>
 
         {error && <p className="text-sm text-red-400 mb-4">{error}</p>}
 

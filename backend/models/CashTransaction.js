@@ -15,6 +15,9 @@ const cashTransactionSchema = new mongoose.Schema(
     },
     amount: { type: Number, required: true },
     commission: { type: Number, required: true, default: 0 },
+    // The day the transaction happened (stored at UTC midnight of that calendar day).
+    // Transactions saved before this field existed fall back to createdAt.
+    date: { type: Date },
     customerName: { type: String, trim: true },
     customerPhone: { type: String },
     // Has the customer received it? Old transactions default to false.

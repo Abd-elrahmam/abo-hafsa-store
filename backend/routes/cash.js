@@ -2,31 +2,219 @@ const express = require('express');
 const CashTransaction = require('../models/CashTransaction');
 const CashAccount = require('../models/CashAccount');
 const { protect } = require('../middleware/auth');
+const {
+  DEFAULT_LIMIT,
+  cairoDateKey,
+  normalizeDateInput,
+  txDateKey,
+  limitOf,
+  round2,
+  allocateAccount,
+} = require('../utils/cashLimits');
 
 const router = express.Router();
 
-// GET /api/cash
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_KEY = /^\d{4}-\d{2}$/;
+
+// Loads every transaction and line, then applies the monthly limit per line.
+// (A shop's volume is small, and the carry-over chain needs the full history of a line.)
+async function loadAllocated() {
+  const [transactions, accounts] = await Promise.all([
+    CashTransaction.find().lean(),
+    CashAccount.find().lean(),
+  ]);
+
+  const accountMap = {};
+  accounts.forEach((a) => {
+    accountMap[String(a._id)] = a;
+  });
+
+  const byAccount = {};
+  transactions.forEach((t) => {
+    const key = String(t.account);
+    if (!byAccount[key]) byAccount[key] = [];
+    byAccount[key].push(t);
+  });
+
+  const allocations = {};
+  Object.keys(byAccount).forEach((key) => {
+    allocations[key] = allocateAccount(byAccount[key], limitOf(accountMap[key]));
+  });
+
+  return { transactions, accounts, accountMap, byAccount, allocations };
+}
+
+const accountSummary = (acc) =>
+  acc
+    ? {
+        _id: acc._id,
+        label: acc.label,
+        service: acc.service,
+        identifier: acc.identifier,
+        monthlyLimit: limitOf(acc),
+      }
+    : null;
+
+const shapeTransaction = (t, ctx) => {
+  const key = String(t.account);
+  const r = ctx.allocations[key].results[String(t._id)];
+  return {
+    ...t,
+    account: accountSummary(ctx.accountMap[key]),
+    allocation: {
+      dateKey: r.dateKey,
+      ownMonth: r.ownMonth,
+      inOwn: r.inOwn,
+      overflow: r.overflow,
+      overflowAmount: r.overflowAmount,
+      countedCommission: r.countedCommission,
+    },
+  };
+};
+
+// Parses an optional date from the request. Returns { error } for a bad value.
+const parseDate = (value) => {
+  if (value === undefined || value === null || value === '') return { date: undefined };
+  const date = normalizeDateInput(value);
+  return date ? { date } : { error: true };
+};
+
+// GET /api/cash  (optional: service, account, from, to as YYYY-MM-DD)
 router.get('/', protect, async (req, res) => {
   try {
     const { service, account, from, to } = req.query;
-    const filter = {};
-    if (service) filter.service = service;
-    if (account) filter.account = account;
-    if (from || to) {
-      filter.createdAt = {};
-      if (from) filter.createdAt.$gte = new Date(from);
-      if (to) filter.createdAt.$lte = new Date(to);
-    }
-    const transactions = await CashTransaction.find(filter)
-      .populate('account', 'label service identifier')
-      .sort({ createdAt: -1 });
-    res.json(transactions);
+    const ctx = await loadAllocated();
+
+    const fromKey = from ? String(from).slice(0, 10) : null;
+    const toKey = to ? String(to).slice(0, 10) : null;
+
+    const list = ctx.transactions
+      .filter((t) => !service || t.service === service)
+      .filter((t) => !account || String(t.account) === String(account))
+      .filter((t) => {
+        const key = txDateKey(t);
+        if (fromKey && key < fromKey) return false;
+        if (toKey && key > toKey) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const da = txDateKey(a);
+        const db = txDateKey(b);
+        if (da !== db) return da < db ? 1 : -1;
+        return new Date(b.createdAt) - new Date(a.createdAt);
+      });
+
+    res.json(list.map((t) => shapeTransaction(t, ctx)));
   } catch (err) {
     res.status(500).json({ message: 'حصل خطأ', error: err.message });
   }
 });
 
-// GET /api/cash/summary - totals per account (current month by default, or custom date range)
+// GET /api/cash/overview?month=YYYY-MM&date=YYYY-MM-DD
+// One row per line: the month (used / limit / remaining / carried in) and the day's totals.
+router.get('/overview', protect, async (req, res) => {
+  try {
+    const today = cairoDateKey(new Date());
+    const date = DATE_KEY.test(req.query.date || '') ? req.query.date : today;
+    const month = MONTH_KEY.test(req.query.month || '') ? req.query.month : today.slice(0, 7);
+
+    const ctx = await loadAllocated();
+
+    const rows = [...ctx.accounts]
+      .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+      .map((acc) => {
+        const key = String(acc._id);
+        const limit = limitOf(acc);
+        const alloc = ctx.allocations[key] || { usage: {}, carriedIn: {}, results: {} };
+        const list = ctx.byAccount[key] || [];
+
+        let monthCommission = 0;
+        let monthCount = 0;
+        const day = { amount: 0, commission: 0, count: 0 };
+
+        list.forEach((t) => {
+          const r = alloc.results[String(t._id)];
+          if (r.ownMonth === month) {
+            monthCommission += r.countedCommission;
+            monthCount += 1;
+          }
+          if (r.dateKey === date) {
+            day.amount += Number(t.amount) || 0;
+            day.commission += r.countedCommission;
+            day.count += 1;
+          }
+        });
+
+        const used = alloc.usage[month] || 0;
+        return {
+          account: accountSummary(acc),
+          limit,
+          month: {
+            used,
+            carriedIn: alloc.carriedIn[month] || 0,
+            remaining: limit ? Math.max(0, limit - used) : null,
+            percent: limit ? Math.round((used / limit) * 1000) / 10 : 0,
+            commission: round2(monthCommission),
+            count: monthCount,
+          },
+          day: { ...day, commission: round2(day.commission) },
+        };
+      });
+
+    res.json({ month, date, defaultLimit: DEFAULT_LIMIT, accounts: rows });
+  } catch (err) {
+    res.status(500).json({ message: 'حصل خطأ', error: err.message });
+  }
+});
+
+// POST /api/cash/preview - where a transaction WOULD land, without saving it.
+// Used by the form to warn before the limit is crossed. excludeId = the transaction being edited.
+router.post('/preview', protect, async (req, res) => {
+  try {
+    const { account: accountId, date, amount, commission, excludeId } = req.body;
+
+    const account = await CashAccount.findById(accountId).lean();
+    if (!account) return res.status(400).json({ message: 'الخط/الحساب المختار مش موجود' });
+
+    const amt = Number(amount);
+    if (!(amt > 0)) return res.status(400).json({ message: 'المبلغ لازم يكون أكبر من صفر' });
+
+    const parsed = parseDate(date);
+    if (parsed.error) return res.status(400).json({ message: 'التاريخ غلط' });
+    const dateObj = parsed.date || normalizeDateInput(cairoDateKey(new Date()));
+
+    let list = await CashTransaction.find({ account: account._id }).lean();
+    let createdAt = new Date();
+    if (excludeId) {
+      const edited = list.find((t) => String(t._id) === String(excludeId));
+      if (edited) createdAt = edited.createdAt;
+      list = list.filter((t) => String(t._id) !== String(excludeId));
+    }
+
+    const limit = limitOf(account);
+    const probe = { _id: '__preview__', date: dateObj, amount: amt, commission: Number(commission) || 0, createdAt };
+    const { usage, results } = allocateAccount([...list, probe], limit);
+    const r = results.__preview__;
+    const usedAfter = usage[r.ownMonth] || 0;
+
+    res.json({
+      limit,
+      ownMonth: r.ownMonth,
+      inOwn: r.inOwn,
+      overflow: r.overflow,
+      overflowAmount: r.overflowAmount,
+      countedCommission: r.countedCommission,
+      usedAfter,
+      remainingAfter: limit ? Math.max(0, limit - usedAfter) : null,
+      percentAfter: limit ? Math.round((usedAfter / limit) * 1000) / 10 : 0,
+    });
+  } catch (err) {
+    res.status(400).json({ message: 'بيانات غلط', error: err.message });
+  }
+});
+
+// GET /api/cash/summary - LEGACY: totals per account by createdAt. The Cash page now uses /overview.
 router.get('/summary', protect, async (req, res) => {
   try {
     const { from, to } = req.query;
@@ -55,17 +243,11 @@ router.get('/summary', protect, async (req, res) => {
       },
     ]);
 
-    // attach account label/identifier to each summary row
     const accountIds = summary.map((s) => s._id);
     const accounts = await CashAccount.find({ _id: { $in: accountIds } });
     const accountMap = Object.fromEntries(accounts.map((a) => [a._id.toString(), a]));
 
-    const enriched = summary.map((s) => ({
-      ...s,
-      account: accountMap[s._id?.toString()] || null,
-    }));
-
-    res.json(enriched);
+    res.json(summary.map((s) => ({ ...s, account: accountMap[s._id?.toString()] || null })));
   } catch (err) {
     res.status(500).json({ message: 'حصل خطأ', error: err.message });
   }
@@ -79,13 +261,18 @@ router.post('/', protect, async (req, res) => {
       transactionType,
       amount,
       commission,
+      date,
       customerName,
       customerPhone,
       received,
       notes,
     } = req.body;
+
     const account = await CashAccount.findById(accountId);
     if (!account) return res.status(400).json({ message: 'الخط/الحساب المختار مش موجود' });
+
+    const parsed = parseDate(date);
+    if (parsed.error) return res.status(400).json({ message: 'التاريخ غلط' });
 
     const transaction = await CashTransaction.create({
       account: account._id,
@@ -93,6 +280,7 @@ router.post('/', protect, async (req, res) => {
       transactionType,
       amount,
       commission,
+      date: parsed.date || normalizeDateInput(cairoDateKey(new Date())),
       customerName,
       customerPhone,
       received: received === true,
@@ -113,6 +301,7 @@ router.put('/:id', protect, async (req, res) => {
       'transactionType',
       'amount',
       'commission',
+      'date',
       'customerName',
       'customerPhone',
       'received',
@@ -128,6 +317,11 @@ router.put('/:id', protect, async (req, res) => {
     }
     if (updates.commission !== undefined && Number.isNaN(Number(updates.commission))) {
       return res.status(400).json({ message: 'العمولة لازم تكون رقم' });
+    }
+    if (updates.date !== undefined) {
+      const parsed = parseDate(updates.date);
+      if (parsed.error || !parsed.date) return res.status(400).json({ message: 'التاريخ غلط' });
+      updates.date = parsed.date;
     }
 
     const transaction = await CashTransaction.findByIdAndUpdate(req.params.id, updates, {

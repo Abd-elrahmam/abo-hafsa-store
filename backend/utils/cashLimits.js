@@ -1,7 +1,7 @@
 // Monthly-limit logic for cash lines (Vodafone Cash / InstaPay ...).
 //
 // Rules:
-//  - Every line has a monthly limit (default 200,000 EGP). 0 means "no limit".
+//  - Every line has a monthly limit (its own, or the default from the cash settings, 200,000 EGP at first). 0 means "no limit".
 //  - All transaction types (deposit / withdraw / transfer) count toward the limit together.
 //  - A transaction belongs to the month of its own date. If that month has no room left,
 //    the excess is carried to the next month on the same line (and keeps cascading if
@@ -13,6 +13,7 @@
 // sorted by date, so editing or deleting a transaction always keeps the numbers consistent.
 
 const DEFAULT_LIMIT = 200000;
+const DEFAULT_COMMISSION_PER_1000 = 10;
 const TIMEZONE = 'Africa/Cairo';
 
 // 'YYYY-MM-DD' for a Date, as seen in Egypt
@@ -50,8 +51,9 @@ const nextMonth = (month) => {
   return `${y}-${String(m).padStart(2, '0')}`;
 };
 
-const limitOf = (account) =>
-  account && typeof account.monthlyLimit === 'number' ? account.monthlyLimit : DEFAULT_LIMIT;
+// A line's own limit, or the page-wide default (from the cash settings) when it has none
+const limitOf = (account, fallback = DEFAULT_LIMIT) =>
+  account && typeof account.monthlyLimit === 'number' ? account.monthlyLimit : fallback;
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
@@ -117,6 +119,7 @@ function allocateAccount(transactions, limit) {
 
 module.exports = {
   DEFAULT_LIMIT,
+  DEFAULT_COMMISSION_PER_1000,
   cairoDateKey,
   normalizeDateInput,
   txDateKey,

@@ -1,9 +1,11 @@
 const express = require('express');
 const CashTransaction = require('../models/CashTransaction');
 const CashAccount = require('../models/CashAccount');
+const CashSettings = require('../models/CashSettings');
 const { protect } = require('../middleware/auth');
 const {
   DEFAULT_LIMIT,
+  DEFAULT_COMMISSION_PER_1000,
   cairoDateKey,
   normalizeDateInput,
   txDateKey,
@@ -17,13 +19,26 @@ const router = express.Router();
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_KEY = /^\d{4}-\d{2}$/;
 
+// Page settings (commission rate and default monthly limit). Falls back to the defaults until saved once.
+async function getSettings() {
+  const doc = await CashSettings.findOne({ key: 'cash' }).lean();
+  return {
+    commissionPer1000:
+      doc && typeof doc.commissionPer1000 === 'number' ? doc.commissionPer1000 : DEFAULT_COMMISSION_PER_1000,
+    defaultMonthlyLimit:
+      doc && typeof doc.defaultMonthlyLimit === 'number' ? doc.defaultMonthlyLimit : DEFAULT_LIMIT,
+  };
+}
+
 // Loads every transaction and line, then applies the monthly limit per line.
 // (A shop's volume is small, and the carry-over chain needs the full history of a line.)
 async function loadAllocated() {
-  const [transactions, accounts] = await Promise.all([
+  const [transactions, accounts, settings] = await Promise.all([
     CashTransaction.find().lean(),
     CashAccount.find().lean(),
+    getSettings(),
   ]);
+  const defaultLimit = settings.defaultMonthlyLimit;
 
   const accountMap = {};
   accounts.forEach((a) => {
@@ -39,20 +54,20 @@ async function loadAllocated() {
 
   const allocations = {};
   Object.keys(byAccount).forEach((key) => {
-    allocations[key] = allocateAccount(byAccount[key], limitOf(accountMap[key]));
+    allocations[key] = allocateAccount(byAccount[key], limitOf(accountMap[key], defaultLimit));
   });
 
-  return { transactions, accounts, accountMap, byAccount, allocations };
+  return { transactions, accounts, accountMap, byAccount, allocations, defaultLimit };
 }
 
-const accountSummary = (acc) =>
+const accountSummary = (acc, defaultLimit) =>
   acc
     ? {
         _id: acc._id,
         label: acc.label,
         service: acc.service,
         identifier: acc.identifier,
-        monthlyLimit: limitOf(acc),
+        monthlyLimit: limitOf(acc, defaultLimit),
       }
     : null;
 
@@ -61,7 +76,7 @@ const shapeTransaction = (t, ctx) => {
   const r = ctx.allocations[key].results[String(t._id)];
   return {
     ...t,
-    account: accountSummary(ctx.accountMap[key]),
+    account: accountSummary(ctx.accountMap[key], ctx.defaultLimit),
     allocation: {
       dateKey: r.dateKey,
       ownMonth: r.ownMonth,
@@ -125,7 +140,7 @@ router.get('/overview', protect, async (req, res) => {
       .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
       .map((acc) => {
         const key = String(acc._id);
-        const limit = limitOf(acc);
+        const limit = limitOf(acc, ctx.defaultLimit);
         const alloc = ctx.allocations[key] || { usage: {}, carriedIn: {}, results: {} };
         const list = ctx.byAccount[key] || [];
 
@@ -148,7 +163,7 @@ router.get('/overview', protect, async (req, res) => {
 
         const used = alloc.usage[month] || 0;
         return {
-          account: accountSummary(acc),
+          account: accountSummary(acc, ctx.defaultLimit),
           limit,
           month: {
             used,
@@ -162,7 +177,7 @@ router.get('/overview', protect, async (req, res) => {
         };
       });
 
-    res.json({ month, date, defaultLimit: DEFAULT_LIMIT, accounts: rows });
+    res.json({ month, date, defaultLimit: ctx.defaultLimit, accounts: rows });
   } catch (err) {
     res.status(500).json({ message: 'حصل خطأ', error: err.message });
   }
@@ -192,7 +207,8 @@ router.post('/preview', protect, async (req, res) => {
       list = list.filter((t) => String(t._id) !== String(excludeId));
     }
 
-    const limit = limitOf(account);
+    const settings = await getSettings();
+    const limit = limitOf(account, settings.defaultMonthlyLimit);
     const probe = { _id: '__preview__', date: dateObj, amount: amt, commission: Number(commission) || 0, createdAt };
     const { usage, results } = allocateAccount([...list, probe], limit);
     const r = results.__preview__;
@@ -289,6 +305,57 @@ router.post('/', protect, async (req, res) => {
     });
     const populated = await transaction.populate('account', 'label service identifier');
     res.status(201).json(populated);
+  } catch (err) {
+    res.status(400).json({ message: 'بيانات غلط', error: err.message });
+  }
+});
+
+// GET /api/cash/settings - commission rate (EGP per 1,000) and the default monthly limit
+router.get('/settings', protect, async (req, res) => {
+  try {
+    res.json(await getSettings());
+  } catch (err) {
+    res.status(500).json({ message: 'حصل خطأ', error: err.message });
+  }
+});
+
+// PUT /api/cash/settings - { commissionPer1000?, defaultMonthlyLimit?, applyLimitToAll? }
+router.put('/settings', protect, async (req, res) => {
+  try {
+    const { commissionPer1000, defaultMonthlyLimit, applyLimitToAll } = req.body;
+    const updates = {};
+
+    if (commissionPer1000 !== undefined) {
+      const value = Number(commissionPer1000);
+      if (Number.isNaN(value) || value < 0) {
+        return res.status(400).json({ message: 'العمولة لازم تكون رقم (صفر أو أكتر)' });
+      }
+      updates.commissionPer1000 = value;
+    }
+
+    if (defaultMonthlyLimit !== undefined) {
+      const value = Number(defaultMonthlyLimit);
+      if (Number.isNaN(value) || value < 0) {
+        return res.status(400).json({ message: 'الحد لازم يكون رقم (صفر أو أكتر)' });
+      }
+      updates.defaultMonthlyLimit = value;
+    }
+
+    if (Object.keys(updates).length > 0) {
+      await CashSettings.findOneAndUpdate({ key: 'cash' }, { $set: updates }, {
+        upsert: true,
+        new: true,
+        setDefaultsOnInsert: true,
+        runValidators: true,
+      });
+    }
+
+    // Optional: give every existing line the same limit
+    if (applyLimitToAll === true && updates.defaultMonthlyLimit !== undefined) {
+      await CashAccount.updateMany({}, { $set: { monthlyLimit: updates.defaultMonthlyLimit } });
+    }
+
+    res.json(await getSettings());
   } catch (err) {
     res.status(400).json({ message: 'بيانات غلط', error: err.message });
   }

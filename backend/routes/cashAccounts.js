@@ -4,6 +4,32 @@ const { protect } = require('../middleware/auth');
 
 const router = express.Router();
 
+// GET /api/cash-accounts/public - lines the owner chose to show on the home page.
+// No login needed, so it returns ONLY the name, service and number. Never limits, notes or totals.
+router.get('/public', async (req, res) => {
+  try {
+    const accounts = await CashAccount.find({
+      showOnSite: true,
+      isActive: { $ne: false },
+      identifier: { $exists: true, $nin: [null, ''] },
+    })
+      .select('service label identifier')
+      .sort({ createdAt: 1 })
+      .lean();
+
+    res.json(
+      accounts.map((a) => ({
+        _id: a._id,
+        service: a.service,
+        label: a.label,
+        identifier: a.identifier,
+      }))
+    );
+  } catch (err) {
+    res.status(500).json({ message: 'حصل خطأ' });
+  }
+});
+
 // GET /api/cash-accounts
 router.get('/', protect, async (req, res) => {
   try {

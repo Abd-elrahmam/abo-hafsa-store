@@ -8,6 +8,8 @@ const cashSettingsSchema = new mongoose.Schema(
     commissionPer1000: { type: Number, default: 10, min: 0 },
     // Limit used for new lines and for lines that don't have their own. 0 = no limit.
     defaultMonthlyLimit: { type: Number, default: 200000, min: 0 },
+    // Hide every commission figure on the dashboard overview page (the Cash page itself is not affected)
+    hideCommissionOnDashboard: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

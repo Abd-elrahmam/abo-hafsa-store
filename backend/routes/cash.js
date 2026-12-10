@@ -27,6 +27,7 @@ async function getSettings() {
       doc && typeof doc.commissionPer1000 === 'number' ? doc.commissionPer1000 : DEFAULT_COMMISSION_PER_1000,
     defaultMonthlyLimit:
       doc && typeof doc.defaultMonthlyLimit === 'number' ? doc.defaultMonthlyLimit : DEFAULT_LIMIT,
+    hideCommissionOnDashboard: Boolean(doc && doc.hideCommissionOnDashboard),
   };
 }
 
@@ -319,10 +320,10 @@ router.get('/settings', protect, async (req, res) => {
   }
 });
 
-// PUT /api/cash/settings - { commissionPer1000?, defaultMonthlyLimit?, applyLimitToAll? }
+// PUT /api/cash/settings - { commissionPer1000?, defaultMonthlyLimit?, hideCommissionOnDashboard?, applyLimitToAll? }
 router.put('/settings', protect, async (req, res) => {
   try {
-    const { commissionPer1000, defaultMonthlyLimit, applyLimitToAll } = req.body;
+    const { commissionPer1000, defaultMonthlyLimit, hideCommissionOnDashboard, applyLimitToAll } = req.body;
     const updates = {};
 
     if (commissionPer1000 !== undefined) {
@@ -339,6 +340,10 @@ router.put('/settings', protect, async (req, res) => {
         return res.status(400).json({ message: 'الحد لازم يكون رقم (صفر أو أكتر)' });
       }
       updates.defaultMonthlyLimit = value;
+    }
+
+    if (hideCommissionOnDashboard !== undefined) {
+      updates.hideCommissionOnDashboard = hideCommissionOnDashboard === true;
     }
 
     if (Object.keys(updates).length > 0) {

@@ -26,7 +26,7 @@ const LAST_ACCOUNT_KEY = 'cash:lastAccount';
 const WARN_AT = 80; // % of the monthly limit
 const DANGER_AT = 95;
 // Used until the saved settings arrive from the server
-const DEFAULT_SETTINGS = { commissionPer1000: 10, defaultMonthlyLimit: 200000 };
+const DEFAULT_SETTINGS = { commissionPer1000: 10, defaultMonthlyLimit: 200000, hideCommissionOnDashboard: false };
 
 const DELIVERED_COLOR = '#047857';
 const PENDING_COLOR = '#B45309';
@@ -356,6 +356,18 @@ export default function Cash() {
     }
   };
 
+  // Show / hide a line (name + number) on the public home page
+  const toggleSite = async (acc) => {
+    setMenuAccountId(null);
+    try {
+      await api.put(`/cash-accounts/${acc._id}`, { showOnSite: !acc.showOnSite });
+      load();
+    } catch (err) {
+      console.error(err);
+      alert('معرفناش نغيّر ظهور الخط في الموقع، حاول تاني.');
+    }
+  };
+
   // One note editor for both lines and transactions
   const saveNote = async () => {
     if (!noteEdit) return;
@@ -407,6 +419,7 @@ export default function Cash() {
     toggleMenu: (id) => setMenuAccountId((cur) => (cur === id ? null : id)),
     closeMenu: () => setMenuAccountId(null),
     removeAccount,
+    toggleSite,
 
     startAccountEdit: (acc) => {
       setMenuAccountId(null);
@@ -767,6 +780,7 @@ function SettingsPanel({ settings, onSave, onClose }) {
   const [commission, setCommission] = useState(String(settings.commissionPer1000));
   const [limit, setLimit] = useState(String(settings.defaultMonthlyLimit));
   const [applyAll, setApplyAll] = useState(false);
+  const [hideCommission, setHideCommission] = useState(Boolean(settings.hideCommissionOnDashboard));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -774,7 +788,8 @@ function SettingsPanel({ settings, onSave, onClose }) {
   useEffect(() => {
     setCommission(String(settings.commissionPer1000));
     setLimit(String(settings.defaultMonthlyLimit));
-  }, [settings.commissionPer1000, settings.defaultMonthlyLimit]);
+    setHideCommission(Boolean(settings.hideCommissionOnDashboard));
+  }, [settings.commissionPer1000, settings.defaultMonthlyLimit, settings.hideCommissionOnDashboard]);
 
   const commissionNum = Number(commission);
   const limitNum = Number(limit);
@@ -786,7 +801,10 @@ function SettingsPanel({ settings, onSave, onClose }) {
     e.preventDefault();
     if (!valid || saving) return;
     setSaving(true);
-    const ok = await onSave({ commissionPer1000: commissionNum, defaultMonthlyLimit: limitNum }, applyAll);
+    const ok = await onSave(
+      { commissionPer1000: commissionNum, defaultMonthlyLimit: limitNum, hideCommissionOnDashboard: hideCommission },
+      applyAll
+    );
     setSaving(false);
     if (ok) {
       setApplyAll(false);
@@ -861,6 +879,36 @@ function SettingsPanel({ settings, onSave, onClose }) {
           {applyAll && (
             <p className="text-xs text-gold mt-1">ده هيغيّر حد كل خط. وتقدر تعدّل حد خط معين بعدها من ⋯ ← تعديل حد الشهر.</p>
           )}
+        </div>
+      </div>
+
+      {/* Switch: hide commission on the dashboard overview */}
+      <div className="border-t border-panel2 pt-4 flex items-start gap-4">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={hideCommission}
+          aria-label="إخفاء العمولة من نظرة عامة"
+          onClick={() => setHideCommission((v) => !v)}
+          className="relative shrink-0 rounded-full transition-colors"
+          style={{ width: '2.75rem', height: '1.5rem', backgroundColor: hideCommission ? '#047857' : 'rgba(128,128,128,0.4)' }}
+        >
+          <span
+            className="absolute rounded-full bg-white transition-transform"
+            style={{
+              top: '0.2rem',
+              left: '0.2rem',
+              width: '1.1rem',
+              height: '1.1rem',
+              transform: hideCommission ? 'translateX(1.25rem)' : 'translateX(0)',
+            }}
+          />
+        </button>
+        <div>
+          <p className="text-sm font-bold text-cream">إخفاء العمولة من "نظرة عامة"</p>
+          <p className="text-xs text-muted mt-0.5">
+            بيخفي أرقام العمولة من الصفحة الرئيسية للوحة التحكم (كروت العمولة وعمولة كل خط). صفحة الكاش نفسها مش بتتأثر.
+          </p>
         </div>
       </div>
 
@@ -1018,7 +1066,10 @@ function AccountRow({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-[10rem] flex-1">
             <p className="font-display font-700 text-cream text-lg">{acc.label}</p>
-            <p className="text-xs text-muted">{SERVICE_LABELS[acc.service]}</p>
+            <p className="text-xs text-muted">
+              {SERVICE_LABELS[acc.service]}
+              {acc.showOnSite && <span className="mr-2 text-teal">· ظاهر في الموقع</span>}
+            </p>
             {acc.notes && !editingNote && <p className="text-xs text-gold mt-1">ملاحظة: {acc.notes}</p>}
             {!editingNote && (
               <button
@@ -1081,6 +1132,15 @@ function AccountRow({
                     className="block w-full text-right text-sm text-cream px-4 py-2.5 hover:bg-panel2/50 whitespace-nowrap"
                   >
                     تعديل حد الشهر
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      stop(e);
+                      h.toggleSite(acc);
+                    }}
+                    className="block w-full text-right text-sm text-cream px-4 py-2.5 hover:bg-panel2/50 whitespace-nowrap"
+                  >
+                    {acc.showOnSite ? 'إخفاء من الموقع' : 'إظهار في الموقع'}
                   </button>
                   <button
                     onClick={(e) => {

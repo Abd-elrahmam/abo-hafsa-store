@@ -23,6 +23,7 @@ export default function Landing() {
   const [phones, setPhones] = useState([]);
   const [accessories, setAccessories] = useState([]);
   const [otherSections, setOtherSections] = useState([]);
+  const [cashAccounts, setCashAccounts] = useState([]);
   const [settings, setSettings] = useState(null);
   const [ticketNumber, setTicketNumber] = useState('');
   const [ticketResult, setTicketResult] = useState(null);
@@ -55,6 +56,10 @@ export default function Landing() {
     api.get('/settings/public')
       .then((res) => setSettings(res.data))
       .catch(() => setSettings(null));
+    // Cash lines the owner chose to show (name + number only)
+    api.get('/cash-accounts/public')
+      .then((res) => setCashAccounts(res.data))
+      .catch(() => setCashAccounts([]));
   }, []);
 
   const trackTicket = async (e) => {
@@ -265,6 +270,9 @@ export default function Landing() {
         </section>
       ))}
 
+      {/* Cash accounts: only lines the owner turned on, and only if there are any */}
+      {cashAccounts.length > 0 && <CashAccountsSection accounts={cashAccounts} whatsapp={whatsapp} />}
+
       {/* Contact */}
       <section id="contact" className="max-w-6xl mx-auto px-5 py-16 border-t border-panel2">
         <h2 className="font-display font-700 text-2xl text-cream mb-6">تواصل معانا</h2>
@@ -305,6 +313,106 @@ export default function Landing() {
         </div>
       </footer>
     </div>
+  );
+}
+
+const CASH_SERVICE_LABELS = {
+  vodafone_cash: 'فودافون كاش',
+  instapay: 'انستا باي',
+  other_wallet: 'محافظ تانية',
+};
+const CASH_SERVICE_ORDER = ['vodafone_cash', 'instapay', 'other_wallet'];
+
+// Copies the number to the clipboard, with a fallback for browsers that block the clipboard API
+function CopyButton({ text }) {
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = text;
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand('copy');
+      } catch {
+        /* ignore */
+      }
+      document.body.removeChild(area);
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <button
+      onClick={copy}
+      className={`shrink-0 text-sm font-display font-700 px-4 py-2 rounded-lg transition-colors ${
+        copied ? 'bg-teal/15 text-teal border border-teal/40' : 'bg-teal text-deep hover:bg-teal/90'
+      }`}
+    >
+      {copied ? '✓ اتنسخ' : 'نسخ الرقم'}
+    </button>
+  );
+}
+
+// Name + number of each cash line, grouped by service and numbered inside each group
+function CashAccountsSection({ accounts, whatsapp }) {
+  const groups = CASH_SERVICE_ORDER.map((service) => ({
+    service,
+    items: accounts.filter((a) => a.service === service),
+  })).filter((g) => g.items.length > 0);
+
+  return (
+    <section id="cash" className="max-w-6xl mx-auto px-5 py-16 border-t border-panel2">
+      <h2 className="font-display font-700 text-2xl text-cream mb-2">حسابات التحويل</h2>
+      <p className="text-muted text-sm mb-8">حوّل على أي رقم من دول، وابعتلنا صورة التحويل على واتساب.</p>
+
+      {groups.map((g) => (
+        <div key={g.service} className="mb-8">
+          <h3 className="font-display font-700 text-lg text-cream mb-3">{CASH_SERVICE_LABELS[g.service]}</h3>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {g.items.map((a, i) => (
+              <motion.div
+                key={a._id}
+                initial={{ opacity: 0, y: 20 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: '-50px' }}
+                transition={{ delay: i * 0.06, duration: 0.4 }}
+                className="bg-panel rounded-2xl p-5 border border-panel2"
+              >
+                <div className="flex items-center gap-3">
+                  <span
+                    className="flex items-center justify-center rounded-full font-bold text-sm bg-teal/15 text-teal shrink-0"
+                    style={{ width: '2rem', height: '2rem' }}
+                  >
+                    {i + 1}
+                  </span>
+                  <p className="font-display font-700 text-cream text-lg leading-snug">{a.label}</p>
+                </div>
+                <div className="mt-4 flex items-center justify-between gap-3">
+                  <p className="font-mono text-gold text-xl" style={{ direction: 'ltr' }}>
+                    {a.identifier}
+                  </p>
+                  <CopyButton text={a.identifier} />
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      ))}
+
+      <a
+        href={`https://wa.me/${whatsapp}?text=${encodeURIComponent('السلام عليكم، عملت تحويل وده إيصال التحويل')}`}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-flex items-center justify-center border border-teal/50 text-teal font-display font-700 px-6 py-3 rounded-xl hover:bg-teal/10 transition-colors"
+      >
+        ابعت صورة التحويل على واتساب
+      </a>
+    </section>
   );
 }
 
